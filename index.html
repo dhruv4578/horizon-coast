@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+  <title>Horizon Coast — 3D Racing (WebGPU / WebGL2)</title>
+  <meta name="theme-color" content="#1e1a2e">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body class="is-start">
+  <canvas id="game-canvas" aria-label="Horizon Coast 3D Racing Viewport"></canvas>
+
+  <!-- Corner Controls (HUD + quick menu access) -->
+  <div class="hud-top-right">
+    <button type="button" id="btn-menu" class="hud-corner-btn is-hidden" aria-label="Return to Title Menu" title="Menu">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+      <span class="btn-label">Menu</span>
+    </button>
+    <button type="button" id="btn-cam" class="hud-corner-btn" aria-label="Toggle camera view (C)" title="Camera (C)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+        <circle cx="12" cy="13" r="3"/>
+      </svg>
+      <span class="btn-label" id="cam-label">Chase</span>
+    </button>
+    <button type="button" id="btn-recenter" class="hud-corner-btn is-hidden" aria-label="Recenter tilt steering" title="Recenter Tilt">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="7"/>
+        <circle cx="12" cy="12" r="2"/>
+        <line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/>
+        <line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/>
+      </svg>
+      <span class="btn-label">Recenter</span>
+    </button>
+    <button type="button" id="btn-reset" class="hud-corner-btn" aria-label="Reset car to track (R)" title="Reset (R)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+        <path d="M3 3v5h5"/>
+      </svg>
+      <span class="btn-label">Reset</span>
+    </button>
+    <button type="button" id="btn-mute" class="hud-corner-btn" aria-label="Toggle audio mute (M)" aria-pressed="false" title="Mute (M)">
+      <svg id="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+      </svg>
+      <svg id="icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none" aria-hidden="true">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+        <line x1="23" y1="9" x2="17" y2="15"/>
+        <line x1="17" y1="9" x2="23" y2="15"/>
+      </svg>
+      <span class="btn-label">Audio</span>
+    </button>
+  </div>
+
+  <!-- Active Graphics Backend Badge -->
+  <div id="backend-pill" aria-label="Active graphics backend">Init…</div>
+
+  <!-- Missing-Asset Notice (only visible if optional HDR file is missing) -->
+  <div id="asset-banner" class="is-hidden" role="status" aria-live="polite"></div>
+
+  <!-- Modular Title / Garage / Maps / Options / Loading mount -->
+  <div id="title-root"></div>
+
+  <!-- In-Race HUD (unchanged layout) -->
+  <div id="hud" class="is-hidden" aria-live="polite">
+    <div class="minimap-wrap">
+      <canvas id="minimap-canvas" aria-label="Track minimap"></canvas>
+    </div>
+
+    <div class="hud-top-center">
+      <div class="hud-metric">
+        <span class="hud-metric-label">Pos</span>
+        <span class="hud-metric-value is-gold" id="hud-pos">4th / 4</span>
+      </div>
+      <div class="hud-divider" aria-hidden="true"></div>
+      <div class="hud-metric">
+        <span class="hud-metric-label">Lap</span>
+        <span class="hud-metric-value" id="hud-lap">1 / 3</span>
+      </div>
+      <div class="hud-divider" aria-hidden="true"></div>
+      <div class="hud-metric">
+        <span class="hud-metric-label">Time</span>
+        <span class="hud-metric-value" id="hud-time">00:00.00</span>
+      </div>
+      <div class="hud-divider" aria-hidden="true"></div>
+      <div class="hud-metric">
+        <span class="hud-metric-label">Best</span>
+        <span class="hud-metric-value is-gold" id="hud-best">--:--.--</span>
+      </div>
+      <div class="hud-divider hud-drift-col" aria-hidden="true"></div>
+      <div class="hud-metric hud-drift-col">
+        <span class="hud-metric-label">Drift</span>
+        <span class="hud-metric-value is-gold" id="hud-drift-total">0</span>
+      </div>
+    </div>
+
+    <div id="race-notice" role="status" aria-live="assertive"></div>
+    <div id="countdown-display" role="status" aria-live="assertive" aria-hidden="true"></div>
+
+    <div class="key-hints" id="key-hints" aria-hidden="true">
+      <span class="hint-pill"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Drive</span>
+      <span class="hint-pill"><kbd>Space</kbd> Drift</span>
+      <span class="hint-pill"><kbd>C</kbd> Camera</span>
+      <span class="hint-pill"><kbd>R</kbd> Reset</span>
+    </div>
+
+    <div class="speed-cluster">
+      <div id="drift-popup" aria-hidden="true">
+        <span id="drift-label">Drift</span>
+        <span id="drift-points">+0</span>
+        <span id="drift-mult">&times;1</span>
+      </div>
+      <div class="tach-card">
+        <div class="rpm-track" id="rpm-track" aria-hidden="true"></div>
+        <div class="tach-main">
+          <div class="gear-badge">
+            <span class="gear-badge-lbl">GEAR</span>
+            <span id="gear-value">N</span>
+          </div>
+          <div class="speed-readout">
+            <span id="speed-value">0</span>
+            <span class="speed-unit">KM/H</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Touch Controls (multi-touch >= 56px, safe-area aware) -->
+  <div id="touch-controls" aria-label="Touch driving controls">
+    <div class="touch-left-slot">
+      <div class="touch-group" id="touch-steer-pad">
+        <button type="button" class="touch-btn touch-steer" id="touch-left" aria-label="Steer Left">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <button type="button" class="touch-btn touch-steer" id="touch-right" aria-label="Steer Right">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </div>
+      <div id="tilt-indicator" aria-hidden="true">
+        <span class="tilt-lbl">TILT</span>
+        <div class="tilt-track">
+          <div class="tilt-deadzone"></div>
+          <div class="tilt-needle" id="tilt-needle"></div>
+        </div>
+      </div>
+    </div>
+    <div class="touch-group touch-pedals" id="touch-pedal-pad">
+      <button type="button" class="touch-btn touch-drift" id="touch-drift" aria-label="Handbrake Drift">
+        <span>Drift</span>
+      </button>
+      <button type="button" class="touch-btn touch-brake" id="touch-brake" aria-label="Brake or Reverse">
+        <span>Brake</span>
+      </button>
+      <button type="button" class="touch-btn touch-gas" id="touch-gas" aria-label="Accelerate">
+        <span id="touch-gas-label">Gas</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Portrait Orientation Overlay (phones only during active race/countdown) -->
+  <div id="rotate-overlay" role="alertdialog" aria-modal="true" aria-label="Rotate your phone to landscape">
+    <svg class="rotate-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="20" y="10" width="24" height="44" rx="4"/>
+      <line x1="29" y1="47" x2="35" y2="47"/>
+      <path d="M52 24a18 18 0 0 1 0 16"/>
+      <polyline points="55 34 52 41 46 37"/>
+    </svg>
+    <h2 class="rotate-title">Rotate your phone to landscape</h2>
+    <p class="rotate-sub">Tilt steering and racing controls require landscape mode. Your race is paused automatically.</p>
+  </div>
+
+  <!-- Finish Overlay -->
+  <section id="finish-screen" class="overlay is-hidden" aria-label="Race Finished">
+    <div class="finish-card">
+      <h2 class="finish-title">Finish</h2>
+      <p id="fin-unlock-note" class="fin-unlock-note"></p>
+      <div class="finish-stats">
+        <div class="stat-row">
+          <span class="stat-label">Position</span>
+          <span class="stat-value" id="fin-pos" style="color:var(--accent-gold)">1st / 4</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Total Time</span>
+          <span class="stat-value" id="fin-total-time">00:00.00</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Best Lap</span>
+          <span class="stat-value" id="fin-best-lap" style="color:var(--accent-gold)">00:00.00</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Drift Score</span>
+          <span class="stat-value" id="fin-drift-score" style="color:var(--accent)">0</span>
+        </div>
+      </div>
+      <div class="standings-wrap" aria-label="Final Race Standings">
+        <table class="standings-table">
+          <thead>
+            <tr><th>Pos</th><th>Driver</th><th>Time</th><th>Best Lap</th></tr>
+          </thead>
+          <tbody id="fin-standings-body"></tbody>
+        </table>
+      </div>
+      <div class="fin-actions">
+        <button type="button" id="btn-fin-menu" class="ts-btn ts-btn-small"><span>Menu</span></button>
+        <button type="button" id="btn-restart" class="btn-primary"><span>Race Again</span></button>
+      </div>
+    </div>
+  </section>
+
+  <div id="load-error" class="overlay is-hidden" role="alert">
+    <h2>Unable to Initialize 3D Renderer</h2>
+    <p id="load-error-msg" style="color:var(--text-dim);max-width:440px"></p>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
